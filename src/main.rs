@@ -89,7 +89,11 @@ fn main() {
 fn route(req: &mut Request, state: &Mutex<State>) -> Resp {
     let path = req.url().split('?').next().unwrap_or_default().to_string();
     match (req.method(), path.as_str()) {
-        (Method::Get, "/" | "/iframe") => asset(include_bytes!("../static/index.html"), "text/html; charset=utf-8", "no-cache"),
+        (Method::Get, "/") => asset(include_bytes!("../static/index.html"), "text/html; charset=utf-8", "no-cache"),
+        (Method::Get, "/iframe") => asset(include_bytes!("../static/index.html"), "text/html; charset=utf-8", "no-cache").with_header(header(
+            "Content-Security-Policy",
+            "frame-ancestors 'self' https://jailbreakchangelogs.com https://*.jailbreakchangelogs.com http://tauri.localhost tauri://localhost http://localhost:*",
+        )),
         (Method::Get, "/jbwingdings.ttf") => asset(include_bytes!("../static/jbwingdings.ttf"), "font/ttf", "public, max-age=86400"),
         (Method::Get, "/cactus.png") => asset(include_bytes!("../static/cactus.png"), "image/png", "public, max-age=86400"),
         (Method::Get, "/tumbleweed.png") => asset(include_bytes!("../static/tumbleweed.png"), "image/png", "public, max-age=86400"),
