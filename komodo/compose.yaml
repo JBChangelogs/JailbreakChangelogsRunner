@@ -1,0 +1,16 @@
+name: runner
+
+services:
+  runner:
+    image: runner:local
+    pull_policy: build
+    build:
+      context: ..
+    container_name: runner
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 1
+    ports:
+      - "127.0.0.1:8141:8080"
+    volumes:
+      - /opt/jbcl/runner/data:/data

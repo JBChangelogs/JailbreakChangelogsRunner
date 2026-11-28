@@ -80,7 +80,7 @@ docker build -t runner .
 docker run -p 8080:8080 -v ./data:/data runner
 ```
 
-`deploy.sh` copies the project to `$DEPLOY_HOST` (set in `deploy.env`, not committed), builds the image there and runs it on `127.0.0.1:8141`, keeping scores in `~/runner-data`.
+Production deploys through Komodo from [`komodo/compose.yaml`](komodo/compose.yaml) on every push to `main`, serving `127.0.0.1:8141` and keeping scores in `/opt/jbcl/runner/data`.
 
 ---
 
