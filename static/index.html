@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jailbreak Runner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  @font-face { font-family: jbw; src: url(/jbwingdings.ttf); }
+  :root {
+    color-scheme: dark;
+    --color-primary-bg: #101014;
+    --color-secondary-bg: #17181d;
+    --color-primary-text: #ffffff;
+    --color-secondary-text: #95a1b2;
+    --color-border-primary: #2f3237;
+    --color-button-info: #1d7da3;
+    --color-link: #7fcefa;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      color-scheme: light;
+      --color-primary-bg: #f4f5f7;
+      --color-secondary-bg: #ffffff;
+      --color-primary-text: #1b1d21;
+      --color-secondary-text: #5b6472;
+      --color-border-primary: #d9dce1;
+      --color-button-info: #1d7da3;
+      --color-link: #1d7da3;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 15px/1.5 Geist, system-ui, sans-serif;
+    background: var(--color-primary-bg);
+    color: var(--color-primary-text);
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 16px 48px; }
+  header h1 { font-size: 32px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 20px; }
+  .card {
+    background: var(--color-secondary-bg);
+    border: 1px solid var(--color-border-primary);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .stage { position: relative; width: 100%; aspect-ratio: 800 / 220; min-height: 170px; touch-action: none; user-select: none; cursor: pointer; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .overlay {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center; gap: 32px;
+    padding: 12px 16px;
+    background: color-mix(in srgb, var(--color-secondary-bg) 80%, transparent);
+  }
+  .overlay[hidden], .mini[hidden] { display: none; }
+  .ov-main { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+  .overlay h2 { font-size: 26px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+  .overlay p { margin: 0; color: var(--color-secondary-text); font-size: 14px; }
+  .overlay b { color: var(--color-primary-text); font-variant-numeric: tabular-nums; }
+  .mini { width: min(230px, 42%); font-size: 13px; }
+  .mini h3 { margin: 0 0 2px; font-size: 13px; color: var(--color-secondary-text); font-weight: 600; }
+  .mini li { padding: 3px 0; gap: 8px; }
+  :focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
+  .board { margin-top: 20px; padding: 16px 20px; }
+  .board h2 { font-size: 16px; margin: 0 0 2px; }
+  .board > p { margin: 0 0 10px; color: var(--color-secondary-text); font-size: 13px; }
+  ol { margin: 0; padding: 0; list-style: none; counter-reset: r; }
+  li { display: flex; gap: 12px; padding: 7px 0; border-top: 1px solid var(--color-border-primary); counter-increment: r; }
+  li::before { content: counter(r); width: 1.5em; color: var(--color-secondary-text); font-variant-numeric: tabular-nums; }
+  li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  li a { color: inherit; text-decoration: none; }
+  li a:hover { text-decoration: underline; }
+  li b { font-variant-numeric: tabular-nums; }
+  li.me span { color: var(--color-link); font-weight: 600; }
+  .empty { color: var(--color-secondary-text); }
+  a { color: var(--color-link); }
+  .embed body { background: var(--color-secondary-bg); }
+  .embed main { max-width: none; padding: 0; }
+  .embed header, .embed .board { display: none; }
+  .embed .card { border: 0; border-radius: 0; }
+  .embed .stage { aspect-ratio: auto; height: 100vh; min-height: 0; }
+  @media (max-width: 480px) { .mini { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Jailbreak Runner</h1>
+  </header>
+  <div class="card">
+    <div class="stage" id="stage">
+      <canvas id="game" aria-label="Runner game"></canvas>
+      <div class="overlay" id="overlay">
+        <div class="ov-main">
+          <h2 id="ov-title">Jailbreak Runner</h2>
+          <p id="ov-text">Space / ↑ / tap to jump · ↓ / swipe down to duck</p>
+          <p id="status"></p>
+          <p id="hint">Press space or tap to start</p>
+        </div>
+        <div class="mini" id="mini" hidden>
+          <h3>Top this month</h3>
+          <ol id="mini-board"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+  <section class="card board">
+    <h2>Leaderboard</h2>
+    <p>Best score per player, last 30 days</p>
+    <ol id="board"><li class="empty">Loading…</li></ol>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id)
+const root = document.documentElement
+const query = new URLSearchParams(location.search)
+if (location.pathname.startsWith('/iframe')) root.classList.add('embed')
+const store = {
+  get: (k) => { try { return localStorage.getItem(k) } catch { return null } },
+  set: (k, v) => { try { localStorage.setItem(k, v) } catch {} }
+}
+
+let themes = [], siteTheme = query.get('theme'), customTheme = null, applied = []
+const isCustom = (t) => !!t && typeof t.share_code === 'string' && /^[A-Z0-9]{8}$/i.test(t.share_code) && !!t.vars && typeof t.vars === 'object'
+function paintTheme() {
+  const theme = themes.find((t) => t.slug === siteTheme) ?? themes.find((t) => t.is_default)
+  if (!theme) return
+  const vars = { ...theme.vars, ...(customTheme?.vars ?? {}) }
+  for (const k of applied) root.style.removeProperty(k)
+  applied = Object.keys(vars).filter((k) => k.startsWith('--'))
+  for (const k of applied) root.style.setProperty(k, vars[k])
+  root.style.colorScheme = customTheme?.scheme ?? theme.scheme ?? ''
+  tint()
+}
+const setSiteTheme = (slug) => { if (slug && slug !== siteTheme) { siteTheme = slug; paintTheme() } }
+const setCustomTheme = (next) => {
+  const t = isCustom(next) ? next : null
+  if (JSON.stringify(t) === JSON.stringify(customTheme)) return
+  customTheme = t
+  paintTheme()
+}
+let syncParent = null
+fetch('https://api.jailbreakchangelogs.com/v2/themes').then((r) => r.json()).then((list) => { themes = list; syncParent?.(); paintTheme() }).catch(() => {})
+const themeParam = query.get('theme') ?? ''
+const sharedCode = (query.get('customTheme') ?? (/^[A-Z0-9]{8}$/i.test(themeParam) ? themeParam : ''))?.toUpperCase()
+if (sharedCode && /^[A-Z0-9]{8}$/.test(sharedCode)) {
+  fetch(`https://api.jailbreakchangelogs.com/v2/themes/shared/${sharedCode}`)
+    .then((r) => (r.ok ? r.json() : null)).then((t) => t && !customTheme && setCustomTheme(t)).catch(() => {})
+}
+addEventListener('message', (e) => {
+  if (e.data?.type !== 'jbcl-theme') return
+  setSiteTheme(e.data.theme)
+  if ('customTheme' in e.data) setCustomTheme(e.data.customTheme)
+})
+try {
+  const parentWindow = window.parent !== window ? window.parent : null
+  const parentRoot = parentWindow?.document.documentElement
+  if (parentRoot) {
+    const sync = syncParent = () => {
+      const slug = themes.find((t) => parentRoot.classList.contains(t.slug))?.slug
+      if (slug) setSiteTheme(slug)
+      let saved = null
+      try { saved = parentRoot.dataset.customTheme ? JSON.parse(parentWindow.localStorage.getItem('custom_theme') ?? 'null') : null } catch {}
+      setCustomTheme(saved)
+    }
+    new MutationObserver(sync).observe(parentRoot, { attributes: true, attributeFilter: ['class', 'data-custom-theme'] })
+  }
+} catch {}
+
+const sprites = {}, masks = {}
+function mask(draw, w, h, flip) {
+  const c = document.createElement('canvas')
+  c.width = w; c.height = h
+  const g = c.getContext('2d', { willReadFrequently: true })
+  if (flip) { g.translate(w, 0); g.scale(-1, 1) }
+  draw(g)
+  const img = g.getImageData(0, 0, w, h), d = img.data
+  let x0 = w, y0 = h, x1 = 0, y1 = 0
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3] * (1 - (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255)
+    d[i] = d[i + 1] = d[i + 2] = 0
+    d[i + 3] = a
+    if (a > 8) {
+      const p = i / 4, x = p % w, y = (p / w) | 0
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y)
+    }
+  }
+  g.putImageData(img, 0, 0)
+  const out = document.createElement('canvas')
+  out.width = x1 - x0 + 1; out.height = y1 - y0 + 1
+  out.getContext('2d').drawImage(c, x0, y0, out.width, out.height, 0, 0, out.width, out.height)
+  return out
+}
+const css = (name) => getComputedStyle(root).getPropertyValue(name).trim()
+let ink = '#95a1b2', muted = '#5c6573'
+function tint() {
+  ink = css('--color-secondary-text') || ink
+  muted = css('--color-tertiary-text') || ink
+  for (const [k, m] of Object.entries(masks)) {
+    const c = sprites[k] ?? document.createElement('canvas')
+    c.width = m.width; c.height = m.height
+    const g = c.getContext('2d')
+    g.drawImage(m, 0, 0)
+    g.globalCompositeOperation = 'source-in'
+    g.fillStyle = ink
+    g.fillRect(0, 0, c.width, c.height)
+    sprites[k] = c
+  }
+}
+async function loadSprites() {
+  const img = async (src) => { const i = new Image(); i.src = src; await i.decode(); return i }
+  const [cactus, weed] = await Promise.all([img('/cactus.png'), img('/tumbleweed.png'), document.fonts.load('200px jbw')])
+  const glyph = (ch) => (g) => { g.font = '200px jbw'; g.textBaseline = 'top'; g.fillText(ch, 20, 20) }
+  masks.car = mask(glyph('p'), 480, 300, true)
+  masks.jet = mask(glyph('u'), 480, 300, false)
+  masks.cactus = mask((g) => g.drawImage(cactus, 0, 0), cactus.width, cactus.height)
+  masks.weed = mask((g) => g.drawImage(weed, 0, 0), weed.width, weed.height)
+  tint()
+}
+
+const H = 220, GROUND = 196, CAR_X = 44, CAR_W = 76
+const GRAVITY = 2600, JUMP_V = 820, START_SPEED = 420
+const SCORE_DIV = 40
+const cv = $('game'), ctx = cv.getContext('2d'), stage = $('stage')
+let W = 800
+function fit() {
+  const r = stage.getBoundingClientRect(), dpr = devicePixelRatio || 1
+  W = Math.round(H * r.width / r.height)
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr)
+  ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0)
+}
+new ResizeObserver(fit).observe(stage)
+
+let state = 'ready', speed, score, dist, obstacles, player, spawnIn, overAt = 0, token = null, final = 0
+let hi = +store.get('hi') || 0
+const rand = (a, b) => a + Math.random() * (b - a)
+
+function reset() {
+  speed = START_SPEED; score = 0; dist = 0; obstacles = []; spawnIn = 500
+  player = { y: 0, vy: 0, duck: false }
+}
+reset()
+
+const clouds = Array.from({ length: 6 }, (_, i) => ({ x: i * 170 + rand(0, 100), y: rand(30, 110), s: rand(0.6, 1.3) }))
+const MESA_PERIOD = 2600
+const mesas = []
+for (let x = 0; x < MESA_PERIOD - 300;) {
+  const w = rand(90, 280)
+  mesas.push({ x, w, h: rand(14, 58) })
+  x += w + rand(30, 260)
+}
+
+function spawn() {
+  const r = Math.random()
+  const late = Math.max(0, score - 3500) / 6500
+  if (score > 250 && r < Math.min(0.5, 0.25 + late * 0.15)) {
+    const w = 64, h = w * masks.jet.height / masks.jet.width
+    obstacles.push({ k: 'jet', x: W, w, h, lift: Math.random() < 0.6 ? 18 : 44, mul: 1.08 })
+  } else if (r < 0.5) {
+    const s = rand(30, 42)
+    obstacles.push({ k: 'weed', x: W, w: s, h: s, lift: 0, mul: 1.08, t: 0, rot: 0 })
+  } else {
+    const n = 1 + (Math.random() * (speed > 600 ? 3 : 2) | 0)
+    for (let i = 0, x = W; i < n; i++) {
+      const h = rand(32, 64), w = h * masks.cactus.width / masks.cactus.height
+      obstacles.push({ k: 'cactus', x, w, h, lift: 0, mul: 1 })
+      x += w * rand(0.75, 1)
+    }
+  }
+  const slack = Math.max(0, 1 - late * 0.85)
+  spawnIn = speed * 0.8 + 140 + Math.random() * speed * 0.9 * slack
+}
+
+function carBox() {
+  const h = CAR_W * masks.car.height / masks.car.width * (player.duck && player.y === 0 ? 0.5 : 1)
+  return { x: CAR_X, y: GROUND - player.y - h, w: CAR_W, h }
+}
+const box = (o) => ({ x: o.x, y: GROUND - o.lift - o.h, w: o.w, h: o.h })
+const hit = (a, b, m = 0.16) =>
+  a.x + a.w * m < b.x + b.w * (1 - m) && b.x + b.w * m < a.x + a.w * (1 - m) &&
+  a.y + a.h * m < b.y + b.h * (1 - m) && b.y + b.h * m < a.y + a.h * (1 - m)
+
+function update(dt) {
+  speed += (speed < 950 ? 16 : 4.1) * dt
+  const dx = speed * dt
+  dist += dx
+  score += dx / SCORE_DIV
+  for (const c of clouds) {
+    c.x -= dx * 0.08
+    if (c.x < -60) Object.assign(c, { x: W + rand(20, 200), y: rand(30, 110), s: rand(0.6, 1.3) })
+  }
+  if (player.y > 0 || player.vy > 0) {
+    player.vy -= GRAVITY * (player.duck ? 3 : 1) * dt
+    player.y = Math.max(0, player.y + player.vy * dt)
+    if (player.y === 0) player.vy = 0
+  }
+  for (const o of obstacles) {
+    o.x -= dx * o.mul
+    if (o.k === 'weed') {
+      o.t += dt
+      o.rot -= dx * o.mul / (o.w / 2)
+      o.lift = Math.abs(Math.sin(o.t * 5)) * 16
+    }
+  }
+  obstacles = obstacles.filter((o) => o.x + o.w > -20)
+  if ((spawnIn -= dx) <= 0) spawn()
+  const car = carBox()
+  if (obstacles.some((o) => hit(car, box(o)))) gameOver()
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H)
+  ctx.fillStyle = muted
+  ctx.globalAlpha = 0.18
+  ctx.beginPath()
+  ctx.arc(W * 0.6, 52, 20, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.globalAlpha = 0.3
+  ctx.beginPath()
+  for (const { x, y, s } of clouds) {
+    for (const [cx, cy, r] of [[0, 0, 9], [11, -6, 12], [24, -2, 10], [34, 2, 7]]) {
+      ctx.moveTo(x + (cx + r) * s, y + cy * s)
+      ctx.arc(x + cx * s, y + cy * s, r * s, 0, Math.PI * 2)
+    }
+    ctx.rect(x, y, 34 * s, 9 * s)
+  }
+  ctx.fill()
+  ctx.globalAlpha = 0.14
+  ctx.beginPath()
+  for (let o = -((dist * 0.2) % MESA_PERIOD); o < W; o += MESA_PERIOD) {
+    for (const m of mesas) {
+      const x = o + m.x
+      if (x > W || x + m.w < 0) continue
+      ctx.moveTo(x, GROUND)
+      ctx.lineTo(x + 16, GROUND - m.h)
+      ctx.lineTo(x + m.w - 16, GROUND - m.h)
+      ctx.lineTo(x + m.w, GROUND)
+    }
+  }
+  ctx.fill()
+  ctx.globalAlpha = 1
+  ctx.fillStyle = ink
+  ctx.fillRect(0, GROUND, W, 1.5)
+  ctx.fillStyle = muted
+  for (let x = -(dist % 23); x < W; x += 23) {
+    const i = Math.floor((x + dist) / 23)
+    if (i % 3) ctx.fillRect(x, GROUND + 5 + (i * 7) % 9, 2 + (i * 13) % 5, 1.5)
+  }
+  if (!sprites.car) return
+  for (const o of obstacles) {
+    const b = box(o)
+    if (o.k === 'weed') {
+      ctx.save()
+      ctx.translate(b.x + b.w / 2, b.y + b.h / 2)
+      ctx.rotate(o.rot)
+      ctx.drawImage(sprites.weed, -b.w / 2, -b.h / 2, b.w, b.h)
+      ctx.restore()
+    } else ctx.drawImage(sprites[o.k], b.x, b.y, b.w, b.h)
+  }
+  const c = carBox()
+  ctx.drawImage(sprites.car, c.x, c.y, c.w, c.h)
+  ctx.fillStyle = ink
+  ctx.font = '600 15px Geist, sans-serif'
+  ctx.textAlign = 'right'
+  ctx.textBaseline = 'top'
+  const pad = (n) => String(Math.floor(n)).padStart(5, '0')
+  ctx.fillText(`HI ${pad(Math.max(hi, score))}   ${pad(score)}`, W - 14, 12)
+}
+
+let last
+function frame(t) {
+  const dt = Math.min(0.05, (t - (last ?? t)) / 1000)
+  last = t
+  if (state === 'running') update(dt)
+  draw()
+  requestAnimationFrame(frame)
+}
+
+function start() {
+  if (state === 'running' || !sprites.car) return
+  if (state === 'over' && performance.now() - overAt < 500) return
+  reset()
+  state = 'running'
+  $('overlay').hidden = true
+  token = null
+  fetch('/api/start', { method: 'POST' }).then((r) => r.json()).then((j) => { token = j.token }).catch(() => {})
+}
+
+function gameOver() {
+  state = 'over'
+  overAt = performance.now()
+  final = Math.floor(score)
+  if (final > hi) { hi = final; store.set('hi', hi) }
+  $('ov-title').textContent = 'Game over'
+  $('ov-text').innerHTML = `Score <b>${final}</b> · Best <b>${hi}</b>`
+  $('hint').textContent = 'Space or tap to play again'
+  $('status').textContent = ''
+  $('overlay').hidden = false
+  $('mini').hidden = false
+  submit()
+}
+
+async function submit() {
+  const t = token
+  token = null
+  if (!t || final < 1) return loadBoard()
+  $('status').textContent = 'Saving…'
+  try {
+    const r = await fetch('/api/score', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: t, score: final }) })
+    const j = await r.json()
+    if (r.status === 401) {
+      $('status').innerHTML = '<a href="https://jailbreakchangelogs.com" target="_blank" rel="noopener">Log in</a> to save your score'
+      return loadBoard()
+    }
+    if (!r.ok) throw new Error(j.error)
+    store.set('me', j.id)
+    const rank = j.leaderboard.findIndex((s) => s.id === j.id)
+    $('status').textContent = rank >= 0 ? `Saved · you're #${rank + 1} this month` : 'Saved'
+    renderBoard(j.leaderboard)
+  } catch (e) {
+    $('status').textContent = e.message || "Couldn't save score"
+    loadBoard()
+  }
+}
+
+function loadBoard() {
+  fetch('/api/leaderboard').then((r) => r.json()).then((j) => renderBoard(j.leaderboard))
+    .catch(() => { $('board').innerHTML = $('mini-board').innerHTML = '<li class="empty">Leaderboard unavailable</li>' })
+}
+function rows(list) {
+  const me = store.get('me')
+  if (!list.length) return [Object.assign(document.createElement('li'), { className: 'empty', textContent: 'No scores yet. Be the first.' })]
+  return list.map((s) => {
+    const li = document.createElement('li')
+    const name = document.createElement('span'), link = document.createElement('a'), pts = document.createElement('b')
+    link.href = `https://jailbreakchangelogs.com/users/${encodeURIComponent(s.id)}`
+    link.target = '_blank'
+    link.rel = 'noopener'
+    link.textContent = s.name
+    name.append(link)
+    pts.textContent = s.score.toLocaleString()
+    if (s.id === me) li.className = 'me'
+    li.append(name, pts)
+    return li
+  })
+}
+function renderBoard(list) {
+  $('board').replaceChildren(...rows(list))
+  $('mini-board').replaceChildren(...rows(list.slice(0, 5)))
+}
+if (!root.classList.contains('embed')) loadBoard()
+
+function jump() {
+  if (state !== 'running') return start()
+  if (player.y === 0) { player.duck = false; player.vy = JUMP_V }
+}
+addEventListener('keydown', (e) => {
+  if (['Space', 'ArrowUp', 'KeyW'].includes(e.code)) { e.preventDefault(); if (!e.repeat) jump() }
+  if (['ArrowDown', 'KeyS'].includes(e.code)) { e.preventDefault(); player.duck = true }
+})
+addEventListener('keyup', (e) => { if (['ArrowDown', 'KeyS'].includes(e.code)) player.duck = false })
+let touchY = null
+stage.addEventListener('pointerdown', (e) => {
+  if (e.target.closest('a')) return
+  touchY = e.clientY
+  jump()
+})
+stage.addEventListener('pointermove', (e) => { if (touchY !== null && e.clientY - touchY > 25) player.duck = true })
+addEventListener('pointerup', () => { touchY = null; player.duck = false })
+addEventListener('pointercancel', () => { touchY = null; player.duck = false })
+
+loadSprites().then(() => requestAnimationFrame(frame))
+</script>
+</body>
+</html>
