@@ -152,7 +152,8 @@ fn submit(req: &mut Request, state: &Mutex<State>) -> Resp {
 }
 
 fn current_user(req: &Request) -> Result<Option<Me>, String> {
-    let Some(token) = cookie(req, "jbcl_token").map(|t| decode(&t)).filter(|t| !t.is_empty() && t != "undefined") else {
+    let header = req.headers().iter().find(|h| h.field.equiv("Authorization")).map(|h| h.value.as_str().to_string());
+    let Some(token) = cookie(req, "jbcl_token").map(|t| decode(&t)).or(header).filter(|t| !t.is_empty() && t != "undefined") else {
         return Ok(None);
     };
     let mut call = ureq::get(&format!("{API}/v2/users/me"))

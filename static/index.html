@@ -149,7 +149,9 @@ if (sharedCode && /^[A-Z0-9]{8}$/.test(sharedCode)) {
   fetch(`https://api.jailbreakchangelogs.com/v2/themes/shared/${sharedCode}`)
     .then((r) => (r.ok ? r.json() : null)).then((t) => t && !customTheme && setCustomTheme(t)).catch(() => {})
 }
+let authToken = null
 addEventListener('message', (e) => {
+  if (e.data?.type === 'jbcl-auth') authToken = typeof e.data.token === 'string' ? e.data.token : null
   if (e.data?.type !== 'jbcl-theme') return
   setSiteTheme(e.data.theme)
   if ('customTheme' in e.data) setCustomTheme(e.data.customTheme)
@@ -408,7 +410,7 @@ async function submit() {
   if (!t || final < 1) return loadBoard()
   $('status').textContent = 'Saving…'
   try {
-    const r = await fetch('/api/score', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: t, score: final }) })
+    const r = await fetch('/api/score', { method: 'POST', headers: { 'content-type': 'application/json', ...(authToken ? { authorization: authToken } : {}) }, body: JSON.stringify({ token: t, score: final }) })
     const j = await r.json()
     if (r.status === 401) {
       $('status').innerHTML = '<a href="https://jailbreakchangelogs.com" target="_blank" rel="noopener">Log in</a> to save your score'
